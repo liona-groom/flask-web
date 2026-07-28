@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>图片自动分类系统</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin-top: 30px; background: #f5f5f5; }
+        .container { max-width: 700px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .preview { max-width: 300px; max-height: 300px; margin: 20px 0; border-radius: 8px; }
+        .result { margin-top: 20px; padding: 20px; background: #e8f5e9; border-radius: 8px; }
+        .result h3 { color: #2e7d32; margin: 0; }
+        .result p { margin: 5px 0; color: #555; }
+        input[type="file"] { margin: 20px 0; }
+        button { background: #1a73e8; color: white; border: none; padding: 10px 40px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #1557b0; }
+        .loading { color: #888; display: none; }
+        .history { margin-top: 30px; border-top: 2px solid #eee; padding-top: 20px; text-align: left; }
+        .history-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+        .history-item .class { font-weight: bold; color: #1a73e8; }
+        .history-item .conf { color: #2e7d32; }
+        .history-item .time { color: #888; }
+        h2 { text-align: center; }
+        .refresh-btn { background: #4CAF50; color: white; border: none; padding: 6px 20px; border-radius: 5px; cursor: pointer; font-size: 14px; }
+        .refresh-btn:hover { background: #388E3C; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🖼️ 图片自动分类系统</h1>
+        <form id="uploadForm" enctype="multipart/form-data">
+            <input type="file" id="imageInput" accept="image/*" required>
+            <br>
+            <button type="submit">上传并分类</button>
+        </form>
+        
+        <div id="previewDiv"></div>
+        <div id="loading" class="loading">⏳ 正在识别，请稍候...</div>
+        <div id="resultDiv"></div>
+        
+        <div class="history">
+            <h2>📋 历史记录 <button class="refresh-btn" onclick="loadHistory()">🔄 刷新</button></h2>
+            <div id="historyDiv"></div>
+        </div>
+    </div>
+
+    <script>
+        // 预览图片
+        document.getElementById('imageInput').onchange = function(e) {
+            const reader = new FileReader();
+            reader.onload = function() {
+                document.getElementById('previewDiv').innerHTML = 
+                    '<img src="' + reader.result + '" class="preview">';
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        }
+
+        // 上传并分类
+        document.getElementById('uploadForm').onsubmit = async function(e) {
+            e.preventDefault();
+            const file = document.getElementById('imageInput').files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('image', file);
+            
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('resultDiv').innerHTML = '';
+            
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('resultDiv').innerHTML = 
+                    '<div class="result">' +
+                    '<h3>✅ ' + data.class + '</h3>' +
+                    '<p>置信度: ' + (data.confidence * 100).toFixed(2) + '%</p>' +
+                    '</div>';
+                
+                // 上传成功后刷新历史记录
+                loadHistory();
+            } catch(err) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('resultDiv').innerHTML = '<p style="color:red;">❌ 识别失败，请重试</p>';
+            }
+        }
+
+        // 加载历史记录
+        async function loadHistory() {
+            try {
+                const res = await fetch('/history');
+                const data = await res.json();
+                
+                if (data.error) {
+                    document.getElementById('historyDiv').innerHTML = '<p style="color:red;">加载失败</p>';
+                    return;
+                }
+                
+                if (data.length === 0) {
+                    document.getElementById('historyDiv').innerHTML = '<p style="color:#888;">暂无记录</p>';
+                    return;
+                }
+                
+                let html = '';
+                data.forEach(item => {
+                    const confidence = (item.confidence * 100).toFixed(2);
+                    const time = item.created_at || '未知时间';
+                    // 只显示文件名（不显示完整路径）
+                    const filename = item.image_path.split('/').pop();
+                    html += '<div class="history-item">' +
+                        '<span class="class">' + item.predicted_class + '</span>' +
+                        '<span class="conf">' + confidence + '%</span>' +
+                        '<span class="time">' + time.replace('T', ' ') + '</span>' +
+                        '</div>';
+                });
+                
+                document.getElementById('historyDiv').innerHTML = html;
+            } catch(err) {
+                document.getElementById('historyDiv').innerHTML = '<p style="color:red;">加载失败</p>';
+            }
+        }
+
+        // 页面加载时自动加载历史记录
+        loadHistory();
+    </script>
+</body>
+</html>
